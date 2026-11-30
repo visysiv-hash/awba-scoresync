@@ -2,6 +2,16 @@ import { useEffect, useState } from "react";
 import { base44 } from "@/api/base44Client";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Loader2, PlusCircle, RefreshCw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { appRatingMap, pairAverage } from "@/lib/appRatingMap";
@@ -26,6 +36,7 @@ export default function FourthGameDialog({ record, onSaved, onClose }) {
   const [sittingOut, setSittingOut] = useState([]);
   const [published, setPublished] = useState(record.extra_published === true);
   const [swapping, setSwapping] = useState(null);
+  const [pending, setPending] = useState(null);
   const [busy, setBusy] = useState(false);
 
   const groups = {};
@@ -78,7 +89,9 @@ export default function FourthGameDialog({ record, onSaved, onClose }) {
   };
 
   // Two players trade places inside the 4th game only. The three scored games are a
-  // different list entirely and are never touched by this.
+  // different list entirely and are never touched by this. The first tap highlights the
+  // player everywhere they appear; the second tap asks whether the trade is for the one
+  // game the two share or for every game.
   const swap = (name) => {
     if (!swapping) {
       setSwapping(name);
@@ -88,13 +101,36 @@ export default function FourthGameDialog({ record, onSaved, onClose }) {
       setSwapping(null);
       return;
     }
+    setPending(name);
+  };
+
+  const applySwap = (mode) => {
+    const a = swapping;
+    const b = pending;
+    if (!a || !b) return;
     const swapIn = (names) =>
-      (names || []).map((n) =>
-        low(n) === low(swapping) ? name : low(n) === low(name) ? swapping : n
-      );
-    setDrawn((games) => games.map((g) => ({ ...g, team1: swapIn(g.team1), team2: swapIn(g.team2) })));
+      (names || []).map((n) => (low(n) === low(a) ? b : low(n) === low(b) ? a : n));
+    const shared = drawn.findIndex((g) => {
+      const all = [...(g.team1 || []), ...(g.team2 || [])].map(low);
+      return all.includes(low(a)) && all.includes(low(b));
+    });
+    setDrawn((games) =>
+      games.map((g, i) =>
+        mode === "one" && shared >= 0 && i !== shared
+          ? g
+          : { ...g, team1: swapIn(g.team1), team2: swapIn(g.team2) }
+      )
+    );
     setPublished(false);
-    toast.success(`${swapping} and ${name} swapped — press Publish to keep it.`);
+    toast.success(
+      `${a} and ${b} swapped${mode === "one" && shared >= 0 ? " in that one game" : ""} — press Publish to keep it.`
+    );
+    setSwapping(null);
+    setPending(null);
+  };
+
+  const cancelSwap = () => {
+    setPending(null);
     setSwapping(null);
   };
 
@@ -208,8 +244,8 @@ export default function FourthGameDialog({ record, onSaved, onClose }) {
                   </div>
                 ))}
                 <p className="text-[11px] text-slate-500">
-                  Tap one name, then another, to swap those two players. Only this 4th game changes — the night's three
-                  games, scores and rankings are left exactly as they are.
+                  Tap one name, then another, to swap those two players — you'll be asked whether it's for that one game or
+                  for all games. Only this 4th game changes — the night's three games, scores and rankings are left as they are.
                 </p>
               </div>
             )}
@@ -234,6 +270,28 @@ export default function FourthGameDialog({ record, onSaved, onClose }) {
             </div>
           </div>
         )}
+
+        <AlertDialog open={!!pending} onOpenChange={(open) => !open && cancelSwap()}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Swap {swapping} and {pending}?</AlertDialogTitle>
+              <AlertDialogDescription>
+                Choose whether they trade places in just the one game they share, or in every game they appear in.
+                Nothing changes until you pick, and only this 4th game is ever touched.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel onClick={cancelSwap}>Cancel</AlertDialogCancel>
+              <AlertDialogAction
+                className="bg-secondary text-secondary-foreground hover:bg-secondary/80"
+                onClick={() => applySwap("one")}
+              >
+                One game
+              </AlertDialogAction>
+              <AlertDialogAction onClick={() => applySwap("all")}>All games</AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </DialogContent>
     </Dialog>
   );
