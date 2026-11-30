@@ -13,7 +13,6 @@ import useJuniorScheduleProtection from "@/components/schedule/useJuniorSchedule
 import { shuffleNets, swapNets } from "@/lib/netAssign";
 import SpreadsheetModeCard from "@/components/admin/SpreadsheetModeCard";
 import PlayerCourts from "@/components/schedule/PlayerCourts";
-import GameSwapSelector from "@/components/schedule/GameSwapSelector";
 import UniqueGamesStatus from "@/components/schedule/UniqueGamesStatus";
 import DrawReviewCard from "@/components/schedule/DrawReviewCard";
 import { scheduleUniqueness, uniquenessMessage } from "@/lib/scheduleUniqueness";
@@ -65,11 +64,9 @@ export default function Schedule() {
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [picked, setPicked] = useState(null);
-  const [pickedGame, setPickedGame] = useState(null);
+  const [pickedRound, setPickedRound] = useState(null);
   const [pending, setPending] = useState(null);
   const [scope, setScope] = useState(-2);
-  const [swapMode, setSwapMode] = useState("night");
-  const [swapGame, setSwapGame] = useState(1);
   const [scopeBusy, setScopeBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [showReplace, setShowReplace] = useState(false);
@@ -106,8 +103,7 @@ export default function Schedule() {
         setRecord(saved);
         setDirty(false);
         setPicked(null);
-        setPickedGame(null);
-        setSwapGame(1);
+        setPickedRound(null);
         setScope(saved?.pairing_scope ?? (saved?.variant === "unique" ? -2 : saved ? 1 : -2));
       })
       .catch(() => alive && setRecord(null))
@@ -117,53 +113,49 @@ export default function Schedule() {
     };
   }, [date]);
 
-  // Group names use the chosen game; a court name selects its exact game.
-  // The second player can come from any group, with both game slots exchanged.
+  // Tap a player and their name lights up in every game. Tapping a second player asks
+  // whether the trade is for the one game the two share or for the whole night.
   const pick = (name, match) => {
     if (!record || !isAdmin) return;
-    const gameMode = swapMode === "game";
     if (picked === name) {
       setPicked(null);
-      setPickedGame(null);
+      setPickedRound(null);
       return;
     }
     if (!picked) {
-      if (gameMode) {
-        const source = match || (record.matches || []).find((m) =>
-          Number(m.game) === swapGame && [...(m.team1 || []), ...(m.team2 || [])].includes(name)
-        );
-        if (!source) {
-          toast.error(`${name} is resting in Game ${swapGame}. Select a playing player first.`);
-          return;
-        }
-        setSwapGame(Number(source.game));
-        setPickedGame({ net: Number(source.net), game: Number(source.game) });
-      } else {
-        setPickedGame(null);
-      }
       setPicked(name);
+      setPickedRound(match ? Number(match.game) : null);
       return;
     }
-    if (gameMode && pickedGame) {
-      if (match && Number(match.game) !== pickedGame.game) {
-        toast.error(`Choose a player in Game ${pickedGame.game}, or tap their name in any group above.`);
-        return;
-      }
-      setPending({ a: picked, b: name, game: pickedGame });
-    } else {
-      setPending({ a: picked, b: name, game: null });
-    }
+    setPending({ a: picked, b: name, round: match ? Number(match.game) : pickedRound });
     setPicked(null);
-    setPickedGame(null);
+    setPickedRound(null);
   };
 
-  // Nothing moves until the admin confirms, so a stray second tap can't change the night.
-  const confirmSwap = () => {
+  // Nothing moves until the admin picks, so a stray second tap can't change the night.
+  // One game trades the two players' places in the single round they share; all games
+  // trades them everywhere they appear.
+  const confirmSwap = (mode) => {
     if (!pending) return;
     try {
-      const next = pending.game
-        ? swapInGame(record, pending.a, pending.b, pending.game.net, pending.game.game)
-        : swapPlayer(record, pending.a, pending.b);
+      let next;
+      if (mode === "one") {
+        const plays = (m, name) => [...(m.team1 || []), ...(m.team2 || [])].includes(name);
+        const shared = [...new Set((record.matches || [])
+          .filter((m) => plays(m, pending.a))
+          .map((m) => Number(m.game)))]
+          .filter((g) => (record.matches || []).some((m) => Number(m.game) === g && plays(m, pending.b)));
+        const round = shared.includes(pending.round) ? pending.round : shared[0];
+        const source = (record.matches || []).find((m) => Number(m.game) === round && plays(m, pending.a));
+        if (round == null || !source) {
+          toast.error(`${pending.a} and ${pending.b} don't share a game — choose All games.`);
+          setPending(null);
+          return;
+        }
+        next = swapInGame(record, pending.a, pending.b, source.net, round);
+      } else {
+        next = swapPlayer(record, pending.a, pending.b);
+      }
       juniorSafety.assertSafe(next);
       setRecord(next);
       setDirty(true);
@@ -227,7 +219,7 @@ export default function Schedule() {
       setRecord(next);
       setDirty(true);
       setPicked(null);
-      setPickedGame(null);
+      setPickedRound(null);
       toast.success(message);
       return true;
     } catch (error) {
@@ -268,7 +260,7 @@ export default function Schedule() {
     setRecord({ ...next, ...repaired });
     setDirty(true);
     setPicked(null);
-    setPickedGame(null);
+    setPickedRound(null);
     // Keep the session's own list in step for the next time the night is drawn.
     base44.entities.Session.filter({ date })
       .then((page) => Promise.all((page.items || []).map((s) =>
@@ -288,7 +280,7 @@ export default function Schedule() {
       setRecord({ ...next, ...repaired });
       setDirty(true);
       setPicked(null);
-      setPickedGame(null);
+      setPickedRound(null);
       toast.success(
         value === "doubles"
           ? "The last two groups play ordinary doubles again — press Save to keep it."
@@ -312,7 +304,7 @@ export default function Schedule() {
       setRecord({ ...next, ...repaired });
       setDirty(true);
       setPicked(null);
-      setPickedGame(null);
+      setPickedRound(null);
       toast.success(
         nets.length
           ? "Those nets now play doubles with singles only where needed — press Save to keep it."
@@ -341,7 +333,7 @@ export default function Schedule() {
       setScope(value);
       setDirty(true);
       setPicked(null);
-      setPickedGame(null);
+      setPickedRound(null);
       toast.success(
         resetOrder
           ? "Group list reset to rating order and re-paired — press Save to keep it."
@@ -377,18 +369,6 @@ export default function Schedule() {
   const tradeNets = (a, b) => {
     setRecord((r) => (r ? swapNets(r, a, b) : r));
     setDirty(true);
-  };
-
-  const changeSwapMode = (value) => {
-    setSwapMode(value);
-    setPicked(null);
-    setPickedGame(null);
-  };
-
-  const changeSwapGame = (value) => {
-    setSwapGame(value);
-    setPicked(null);
-    setPickedGame(null);
   };
 
   const save = async () => {
@@ -441,7 +421,7 @@ export default function Schedule() {
       setRecord(null);
       setDirty(false);
       setPicked(null);
-      setPickedGame(null);
+      setPickedRound(null);
       setConfirmDelete(false);
       toast.success("Draw deleted — its games are gone from Match Details too.");
     } catch {
@@ -563,14 +543,12 @@ export default function Schedule() {
               {record.matches?.length || 0} matches
               {isAdmin && (
                 <span className="text-slate-500">
-                  {swapMode === "game"
-                    ? " · choose a game, then tap two players from any groups"
-                    : " · tap any two players to swap them for the whole night — Re-pair keeps the list as you arranged it"}
+                  {" · tap two players to swap them — you choose whether it's for one game or all games"}
                 </span>
               )}
               {picked && (
                 <span className="text-yellow-400 font-semibold">
-                  {" · "}{picked} selected{pickedGame ? ` for Game ${pickedGame.game} (Net ${pickedGame.net})` : ""}, now tap who to swap with in any group
+                  {" · "}{picked} selected, now tap who to swap with
                 </span>
               )}
             </p>
@@ -581,7 +559,7 @@ export default function Schedule() {
                 setScope(next.pairing_scope);
                 setDirty(false);
                 setPicked(null);
-                setPickedGame(null);
+                setPickedRound(null);
               }} />
             )}
             {isAdmin && (
@@ -591,8 +569,6 @@ export default function Schedule() {
                 onScope={changeScope}
                 onRepair={() => changeScope(scope)}
                 onResetList={resetList}
-                swapMode={swapMode}
-                onSwapMode={changeSwapMode}
                 onReplacePlayer={() => setShowReplace(true)}
                 onAddSingles={record.published === false ? null : () => setShowSingles(true)}
                 onAmericanDoubles={() => setShowAmerican(true)}
@@ -623,10 +599,6 @@ export default function Schedule() {
             )}
             {isAdmin && <SpreadsheetModeCard />}
             {(record.variant === "unique" || scope === -2) && <UniqueGamesStatus record={record} />}
-            {isAdmin && swapMode === "game" && (
-              <GameSwapSelector game={swapGame} onChange={changeSwapGame} />
-            )}
-
             <div className="print-plain space-y-4 print:space-y-1">
               <h2 className="hidden print:flex justify-between text-sm font-black">
                 <span>SCHEDULE - {[record.title, record.time_label ? `(${record.time_label})` : ""].filter(Boolean).join(" ")}</span>
@@ -644,7 +616,6 @@ export default function Schedule() {
                   <NetScheduleTable
                     matches={record.matches || []}
                     picked={picked}
-                    pickedGame={pickedGame}
                     onPick={isAdmin ? pick : null}
                     ratings={ratings}
                   />
@@ -665,15 +636,19 @@ export default function Schedule() {
             <AlertDialogTitle>Swap these two players?</AlertDialogTitle>
             <AlertDialogDescription>
               {pending
-                ? `${pending.a} and ${pending.b} will trade places${
-                    pending.game ? ` in Game ${pending.game.game} on Net ${pending.game.net}` : " for the whole night"
-                  }. Nothing is saved until you press Save.`
+                ? `${pending.a} and ${pending.b} can trade places in the one game they share, or everywhere they play tonight. Nothing is saved until you press Save.`
                 : ""}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel onClick={() => setPending(null)}>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={confirmSwap}>Swap</AlertDialogAction>
+            <AlertDialogAction
+              className="bg-secondary text-secondary-foreground hover:bg-secondary/80"
+              onClick={() => confirmSwap("one")}
+            >
+              One game
+            </AlertDialogAction>
+            <AlertDialogAction onClick={() => confirmSwap("all")}>All games</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

@@ -11,11 +11,6 @@ const SCOPES = [
   { value: RANDOM_SCOPE, label: "Random games (balanced)" },
 ];
 
-const MODES = [
-  { value: "night", label: "Whole night" },
-  { value: "game", label: "One game" },
-];
-
 const chip = (active) =>
   `px-2.5 py-1 rounded-full text-xs font-semibold transition-colors ${
     active ? "bg-white text-slate-900" : "bg-white/10 text-white hover:bg-white/20"
@@ -29,8 +24,6 @@ export default function ScheduleAdminControls({
   onScope,
   onRepair,
   onResetList,
-  swapMode,
-  onSwapMode,
   onReplacePlayer,
   onAddSingles,
   onAmericanDoubles,
@@ -159,21 +152,6 @@ export default function ScheduleAdminControls({
         </button>
       )}
 
-      <div className="flex items-center gap-2">
-        <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Swap</p>
-        <div className="flex gap-1.5">
-          {MODES.map((option) => (
-            <button
-              key={option.value}
-              type="button"
-              onClick={() => onSwapMode(option.value)}
-              className={chip(swapMode === option.value)}
-            >
-              {option.label}
-            </button>
-          ))}
-        </div>
-      </div>
     </div>
   );
 }
