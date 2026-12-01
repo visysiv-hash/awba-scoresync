@@ -77,6 +77,7 @@ export default function Schedule() {
   const [deleting, setDeleting] = useState(false);
   const [ratings, setRatings] = useState({});
   const [publishing, setPublishing] = useState(false);
+  const [reloadTick, setReloadTick] = useState(0);
   const isAdmin = getCurrentMember()?.is_admin === true;
   const juniorSafety = useJuniorScheduleProtection(record);
 
@@ -111,7 +112,22 @@ export default function Schedule() {
     return () => {
       alive = false;
     };
-  }, [date]);
+  }, [date, reloadTick]);
+
+  // Coming back to this tab after the night was drawn somewhere else (the Sessions page)
+  // should show that draw, not the copy loaded when the page first opened. Unsaved edits
+  // are never thrown away.
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState === "visible" && !dirty && !saving) setReloadTick((n) => n + 1);
+    };
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [dirty, saving]);
 
   // Tap a player and their name lights up in every game. Tapping a second player asks
   // whether the trade is for the one game the two share or for the whole night.
