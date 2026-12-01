@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { base44 } from "@/api/base44Client";
+import { updateDrawNight } from "@/lib/drawPersistence";
 import { Button } from "@/components/ui/button";
 import { repairSchedule } from "@/lib/repairSchedule";
 import { toast } from "sonner";
@@ -11,8 +11,8 @@ export default function JuniorScheduleGuard({ record, safety, onRepaired }) {
     try {
       const next = await repairSchedule(record, record.pairing_scope ?? (record.variant === "unique" ? -2 : 1));
       safety.assertSafe({ ...record, ...next });
-      await base44.entities.DrawNight.update(record.id, next);
-      onRepaired(next);
+      const saved = await updateDrawNight(record, next);
+      onRepaired(saved);
       toast.success("Draw saved with safe junior matchups; mixed matches are allowed.");
     } catch (error) {
       toast.error(error.message || "Couldn't correct the junior matchups.");

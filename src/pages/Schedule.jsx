@@ -34,6 +34,7 @@ import SinglesNetsDialog from "@/components/schedule/SinglesNetsDialog";
 import FourthGameDialog from "@/components/schedule/FourthGameDialog";
 import SchedulePdfExport from "@/components/schedule/SchedulePdfExport";
 import { repairSchedule } from "@/lib/repairSchedule";
+import { drawEdits, loadDrawNight, updateDrawNight } from "@/lib/drawPersistence";
 import { appRatingMap } from "@/lib/appRatingMap";
 import { getCurrentMember } from "@/lib/currentMember";
 import { toast } from "sonner";
@@ -95,12 +96,9 @@ export default function Schedule() {
   useEffect(() => {
     let alive = true;
     setLoading(true);
-    base44.entities.DrawNight.filter({ date }, { sort: "-created_date", limit: 10 })
-      .then((page) => {
+    loadDrawNight(date)
+      .then((saved) => {
         if (!alive) return;
-        // A draw removed from the Schedule keeps its games for score entry, so it
-        // stays out of the way here.
-        const saved = (page.items || []).find((n) => !n.archived) || null;
         setRecord(saved);
         setDirty(false);
         setPicked(null);
@@ -256,12 +254,12 @@ export default function Schedule() {
       return false;
     }
     try {
-      await base44.entities.DrawNight.update(record.id, { matches: next.matches });
-      setRecord((r) => ({ ...r, matches: next.matches }));
+      const saved = await updateDrawNight(record, { matches: next.matches });
+      setRecord((r) => ({ ...r, matches: saved.matches, updated_date: saved.updated_date }));
       toast.success("Player added — those games are doubles now and the published draw is updated.");
       return true;
-    } catch {
-      toast.error("Couldn't update the draw.");
+    } catch (error) {
+      reportSaveError(error);
       return false;
     }
   };
@@ -387,22 +385,28 @@ export default function Schedule() {
     setDirty(true);
   };
 
+  const reportSaveError = (error) => {
+    toast.error(error.message || "Couldn't save the schedule.", {
+      duration: 10000,
+      action: error.code === "DRAW_CHANGED" ? {
+        label: "Load saved draw",
+        onClick: () => setReloadTick((n) => n + 1),
+      } : undefined,
+    });
+  };
+
   const save = async () => {
-    if (!record) return false;
+    if (!record || loading || saving || publishing || scopeBusy) return false;
     setSaving(true);
     try {
       juniorSafety.assertSafe(record);
-      await base44.entities.DrawNight.update(record.id, {
-        groups: record.groups, matches: record.matches,
-        variant: record.variant, pairing_scope: record.pairing_scope,
-        last_groups_format: record.last_groups_format || "doubles",
-        singles_nets: record.singles_nets || [],
-      });
+      const saved = await updateDrawNight(record, drawEdits(record));
+      setRecord(saved);
       setDirty(false);
       toast.success("Schedule saved.");
-      return true;
+      return saved;
     } catch (error) {
-      toast.error(error.message || "Couldn't save the schedule.");
+      reportSaveError(error);
       return false;
     } finally {
       setSaving(false);
@@ -421,15 +425,24 @@ export default function Schedule() {
   const isDraft = record?.published === false;
 
   const togglePublish = async () => {
-    if (!record) return;
+    if (!record || loading || saving || publishing || scopeBusy) return;
     const next = isDraft;
     setPublishing(true);
     try {
-      await base44.entities.DrawNight.update(record.id, { published: next });
-      setRecord((r) => ({ ...r, published: next }));
-      toast.success(next ? "Draw published — players can see it now." : "Draw unpublished — hidden from players again.");
-    } catch {
-      toast.error("Couldn't change the publish setting.");
+      if (next) juniorSafety.assertSafe(record);
+      // Publish the displayed games and the visibility flag in the same write.
+      const saved = await updateDrawNight(record, next
+        ? { ...drawEdits(record), published: true }
+        : { published: false });
+      if (next) {
+        setRecord(saved);
+        setDirty(false);
+      } else {
+        setRecord((r) => ({ ...r, published: false, updated_date: saved.updated_date }));
+      }
+      toast.success(next ? "Draw saved and published — players can see these games now." : "Draw unpublished — hidden from players again.");
+    } catch (error) {
+      reportSaveError(error);
     } finally {
       setPublishing(false);
     }
@@ -441,7 +454,7 @@ export default function Schedule() {
     try {
       // Deleting the draw hides it everywhere: an archived draw is left out of the
       // Schedule, Match Details and Results, so no games linger without a draw.
-      await base44.entities.DrawNight.update(record.id, { archived: true });
+      await updateDrawNight(record, { archived: true });
       setRecent((list) => list.filter((n) => n.id !== record.id));
       setRecord(null);
       setDirty(false);
@@ -449,8 +462,8 @@ export default function Schedule() {
       setPickedRound(null);
       setConfirmDelete(false);
       toast.success("Draw deleted — its games are gone from Match Details too.");
-    } catch {
-      toast.error("Couldn't delete the draw.");
+    } catch (error) {
+      reportSaveError(error);
     } finally {
       setDeleting(false);
     }
@@ -478,6 +491,7 @@ export default function Schedule() {
             <input
               type="date"
               value={date}
+              disabled={saving || publishing || scopeBusy}
               onChange={(e) => setDate(e.target.value)}
               className="rounded-lg bg-slate-800 border border-slate-700 px-2 py-1.5 text-xs text-white"
             />
@@ -487,7 +501,7 @@ export default function Schedule() {
             <Button
               size="sm"
               onClick={save}
-              disabled={!record || saving}
+              disabled={!record || loading || saving || publishing || scopeBusy}
               variant={dirty ? undefined : "secondary"}
               className={dirty ? "bg-yellow-500 hover:bg-yellow-400 text-slate-900 font-bold" : ""}
             >
@@ -498,7 +512,7 @@ export default function Schedule() {
               <Button
                 size="sm"
                 onClick={togglePublish}
-                disabled={!record || publishing}
+                disabled={!record || loading || saving || publishing || scopeBusy}
                 className={isDraft ? "bg-green-500 hover:bg-green-400 text-slate-900 font-bold" : ""}
                 variant={isDraft ? undefined : "secondary"}
               >
@@ -508,7 +522,7 @@ export default function Schedule() {
                 {isDraft ? "Publish" : "Unpublish"}
               </Button>
             )}
-            <Button size="sm" variant="secondary" onClick={printSheet} disabled={!record || saving}>
+            <Button size="sm" variant="secondary" onClick={printSheet} disabled={!record || loading || saving || publishing || scopeBusy}>
               <Printer className="w-3.5 h-3.5 mr-1" /> Print
             </Button>
             <SchedulePdfExport
@@ -517,6 +531,7 @@ export default function Schedule() {
               dateLabel={auDate(date)}
               ratings={ratings}
               onBeforeExport={save}
+              disabled={loading || saving || publishing || scopeBusy}
             />
             {isAdmin && (
               <Button size="sm" variant="destructive" onClick={() => setConfirmDelete(true)} disabled={!record}>
@@ -532,6 +547,7 @@ export default function Schedule() {
               <button
                 key={n.id}
                 onClick={() => setDate(n.date)}
+                disabled={saving || publishing || scopeBusy}
                 className={`px-2.5 py-1 rounded-full text-xs font-semibold transition-colors ${
                   n.date === date ? "bg-white text-slate-900" : "bg-white/10 text-white hover:bg-white/20"
                 }`}
@@ -596,7 +612,7 @@ export default function Schedule() {
             {isAdmin && (
               <ScheduleAdminControls
                 scope={scope}
-                busy={scopeBusy}
+                busy={scopeBusy || saving || publishing || loading}
                 onScope={changeScope}
                 onRepair={() => changeScope(scope)}
                 onResetList={resetList}
@@ -639,7 +655,7 @@ export default function Schedule() {
                 <NightGroupsTable
                   groups={record.groups || []}
                   picked={picked}
-                  onPick={isAdmin ? pick : null}
+                  onPick={isAdmin && !saving && !publishing && !scopeBusy ? pick : null}
                 />
               </div>
               <div className="flex flex-col lg:flex-row gap-3 items-stretch lg:items-start print:flex-col print:gap-1.5">
@@ -647,7 +663,7 @@ export default function Schedule() {
                   <NetScheduleTable
                     matches={record.matches || []}
                     picked={picked}
-                    onPick={isAdmin ? pick : null}
+                    onPick={isAdmin && !saving && !publishing && !scopeBusy ? pick : null}
                     ratings={ratings}
                   />
                 </div>

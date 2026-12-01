@@ -8,6 +8,7 @@ import { buildNightDraw, toRecord, todayIso } from "@/lib/nightDraw";
 import { memberGenders } from "@/lib/memberGenders";
 import { memberDobs, isJunior } from "@/lib/memberDob";
 import { lookupName } from "@/lib/nameMatch";
+import { loadDrawNight, updateDrawNight } from "@/lib/drawPersistence";
 import { toast } from "sonner";
 
 // App-only scheduling: players come from today's bookings in the app, ratings
@@ -83,14 +84,17 @@ export default function AppDrawPanel({ players, onLoadPlayers, loading }) {
     setSaving(true);
     try {
       const payload = toRecord(draw, todayIso());
-      const page = await base44.entities.DrawNight.filter({ date: payload.date }, { limit: 1 });
-      const existing = (page.items || [])[0];
-      if (existing) await base44.entities.DrawNight.update(existing.id, payload);
-      else await base44.entities.DrawNight.create(payload);
+      const existing = await loadDrawNight(payload.date);
+      if (existing) {
+        if (!window.confirm("A saved draw already exists for tonight. Replace its games with this generated draw and make it a draft again? Cancel keeps the saved draw unchanged.")) return;
+        await updateDrawNight(existing, payload);
+      } else {
+        await base44.entities.DrawNight.create(payload);
+      }
       setSaved(true);
       toast.success("Tonight's draw saved to the Schedule.");
-    } catch {
-      toast.error("Couldn't save tonight's draw.");
+    } catch (error) {
+      toast.error(error.message || "Couldn't save tonight's draw.");
     } finally {
       setSaving(false);
     }

@@ -8,6 +8,7 @@ import { buildNightDraw, toRecord } from "@/lib/nightDraw";
 import { memberGenders } from "@/lib/memberGenders";
 import { memberDobs, isJunior } from "@/lib/memberDob";
 import { lookupName } from "@/lib/nameMatch";
+import { loadDrawNight } from "@/lib/drawPersistence";
 
 // Builds the night's draw from a session's confirmed bookings (plus the waitlist
 // when the admin allows it) and saves it to the Schedule for that session's date.
@@ -16,12 +17,18 @@ export default function SessionScheduleButton({ session, players, americanDouble
   const [busy, setBusy] = useState(false);
 
   const build = async () => {
-    if (!players.length) {
-      toast.error("No players to schedule.");
-      return;
-    }
+    if (busy) return;
     setBusy(true);
     try {
+      // Schedule opens the saved night. Only the explicit Re-pair tool may rebuild it.
+      if (await loadDrawNight(session.date)) {
+        navigate(`/schedule?date=${session.date}`);
+        return;
+      }
+      if (!players.length) {
+        toast.error("No players to schedule.");
+        return;
+      }
       const [res, genders, dobs] = await Promise.all([
         base44.functions.invoke("getAppRatings", {}),
         memberGenders().catch(() => ({})),
@@ -55,12 +62,11 @@ export default function SessionScheduleButton({ session, players, americanDouble
         american_doubles: nominated,
       });
 
-      const page = await base44.entities.DrawNight.filter({ date: session.date }, { limit: 1 });
-      const existing = (page.items || [])[0];
-      if (existing) await base44.entities.DrawNight.update(existing.id, payload);
-      else await base44.entities.DrawNight.create(payload);
-
-      toast.success("Draw created as a draft — publish it when the night is ready.");
+      // Another admin may have saved while the new draw was being prepared.
+      if (!(await loadDrawNight(session.date))) {
+        await base44.entities.DrawNight.create(payload);
+        toast.success("Draw created as a draft — publish it when the night is ready.");
+      }
       navigate(`/schedule?date=${session.date}`);
     } catch (e) {
       toast.error(e.message || "Couldn't create the draw.");
@@ -75,8 +81,8 @@ export default function SessionScheduleButton({ session, players, americanDouble
       variant="outline"
       className="h-7 text-xs gap-1"
       onClick={build}
-      disabled={busy || players.length === 0}
-      title="Generate the night's groups, courts and pairings from these bookings"
+      disabled={busy}
+      title="Open the saved schedule, or create a draft if this night has no draw yet"
     >
       {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Swords className="w-3.5 h-3.5" />}
       Schedule

@@ -18,6 +18,7 @@ import { appRatingMap, pairAverage } from "@/lib/appRatingMap";
 import { lookupName } from "@/lib/nameMatch";
 import { buildFourthGame } from "@/lib/fourthGame";
 import FourthGamePlayers from "@/components/schedule/FourthGamePlayers";
+import { updateDrawNight } from "@/lib/drawPersistence";
 
 const low = (value) => String(value || "").trim().toLowerCase();
 const avg = (value) => (value == null ? "—" : Number(value).toFixed(1));
@@ -170,12 +171,12 @@ export default function FourthGameDialog({ record, onSaved, onClose }) {
   const save = async (games, publish) => {
     setBusy(true);
     try {
-      await base44.entities.DrawNight.update(record.id, { extra_games: games, extra_published: publish });
-      onSaved?.({ extra_games: games, extra_published: publish });
+      const saved = await updateDrawNight(record, { extra_games: games, extra_published: publish });
+      onSaved?.({ extra_games: saved.extra_games, extra_published: saved.extra_published, updated_date: saved.updated_date });
       setPublished(publish);
       toast.success(publish ? "4th game published — it's in Match Details now." : "4th game removed.");
-    } catch {
-      toast.error("Couldn't save the 4th game.");
+    } catch (error) {
+      toast.error(error.message || "Couldn't save the 4th game.");
     } finally {
       setBusy(false);
     }
