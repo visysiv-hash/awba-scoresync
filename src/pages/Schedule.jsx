@@ -372,7 +372,7 @@ export default function Schedule() {
   };
 
   const save = async () => {
-    if (!record) return;
+    if (!record) return false;
     setSaving(true);
     try {
       juniorSafety.assertSafe(record);
@@ -384,11 +384,20 @@ export default function Schedule() {
       });
       setDirty(false);
       toast.success("Schedule saved.");
+      return true;
     } catch (error) {
       toast.error(error.message || "Couldn't save the schedule.");
+      return false;
     } finally {
       setSaving(false);
     }
+  };
+
+  // Printing and the PDF both save first, so the sheet on paper can never be a pairing
+  // the app never stored.
+  const printSheet = async () => {
+    if (!record || saving) return;
+    if (await save()) window.print();
   };
 
   // A draw is a draft until it is published: only then do players see their games
@@ -483,10 +492,16 @@ export default function Schedule() {
                 {isDraft ? "Publish" : "Unpublish"}
               </Button>
             )}
-            <Button size="sm" variant="secondary" onClick={() => window.print()} disabled={!record}>
+            <Button size="sm" variant="secondary" onClick={printSheet} disabled={!record || saving}>
               <Printer className="w-3.5 h-3.5 mr-1" /> Print
             </Button>
-            <SchedulePdfExport record={record} date={date} dateLabel={auDate(date)} ratings={ratings} />
+            <SchedulePdfExport
+              record={record}
+              date={date}
+              dateLabel={auDate(date)}
+              ratings={ratings}
+              onBeforeExport={save}
+            />
             {isAdmin && (
               <Button size="sm" variant="destructive" onClick={() => setConfirmDelete(true)} disabled={!record}>
                 <Trash2 className="w-3.5 h-3.5 mr-1" /> Delete
