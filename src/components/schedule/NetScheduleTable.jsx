@@ -12,8 +12,13 @@ const nameBtn = (name, picked, onPick, match) => {
       type="button"
       disabled={!onPick}
       onClick={() => onPick?.(name, match)}
-      className={`rounded px-0.5 transition-colors ${
-        active ? "bg-yellow-400 text-slate-900 font-bold" : onPick ? "hover:bg-black/10" : "cursor-default"
+      title={onPick ? `Tap ${name} to swap` : undefined}
+      className={`inline-block rounded px-1.5 py-0.5 transition-colors print:px-0 print:py-0 ${
+        active
+          ? "bg-yellow-400 text-slate-900 font-bold ring-1 ring-black/40"
+          : onPick
+          ? "cursor-pointer hover:bg-black/15 active:bg-black/25"
+          : "cursor-default"
       }`}
     >
       {name}
