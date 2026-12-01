@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { base44 } from "@/api/base44Client";
 import { Loader2, Star } from "lucide-react";
+import { todayIso } from "@/lib/nightDraw";
 
 const auDate = (value) => {
   const parts = String(value || "").split("-");
@@ -27,12 +28,16 @@ const starFill = (stars) =>
 
 /**
  * Admin view of who rated a game, and which game. Pick a star level to see the low
- * ones that need attention or the 5-star games worth celebrating. Recent nights only,
- * so the list stays short enough to read.
+ * ones that need attention or the 5-star games worth celebrating. Tonight's ratings show
+ * by default; older nights are one pick away.
  */
 export default function LowRatingsReview() {
   const [rows, setRows] = useState(null);
   const [filterKey, setFilterKey] = useState("low");
+  // Tonight's ratings are the ones the committee acts on, so they are all that shows
+  // until someone deliberately asks for the older nights.
+  const [scope, setScope] = useState("tonight");
+  const tonight = todayIso();
 
   useEffect(() => {
     base44.entities.MatchResult.list({ sort: "-date", limit: 200 })
@@ -45,6 +50,7 @@ export default function LowRatingsReview() {
   const { list, games } = useMemo(() => {
     const out = [];
     for (const m of rows || []) {
+      if (scope === "tonight" ? m.date !== tonight : m.date === tonight) continue;
       for (const r of m.player_ratings || []) {
         const stars = Number(r.rating);
         if (!stars || !filter.match(stars)) continue;
@@ -65,7 +71,7 @@ export default function LowRatingsReview() {
     );
     const keys = new Set(out.map((r) => `${r.date}|${r.net}|${r.game}`));
     return { list: out, games: keys.size };
-  }, [rows, filterKey]);
+  }, [rows, filterKey, scope, tonight]);
 
   return (
     <div className="mt-4 bg-white rounded-lg border shadow-sm p-3 space-y-2">
@@ -73,18 +79,28 @@ export default function LowRatingsReview() {
         <div>
           <h2 className="text-sm font-bold text-slate-800">Game ratings</h2>
           <p className="text-[11px] text-slate-500">
-            Who rated a game, and which game — from the last 200 rated results.
+            Who rated a game, and which game — tonight's ratings, or the older ones if you ask.
           </p>
         </div>
-        <select
-          value={filterKey}
-          onChange={(e) => setFilterKey(e.target.value)}
-          className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-slate-700"
-        >
-          {FILTERS.map((f) => (
-            <option key={f.value} value={f.value}>{f.label}</option>
-          ))}
-        </select>
+        <div className="flex items-center gap-1.5">
+          <select
+            value={scope}
+            onChange={(e) => setScope(e.target.value)}
+            className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-slate-700"
+          >
+            <option value="tonight">Tonight</option>
+            <option value="older">Older ratings</option>
+          </select>
+          <select
+            value={filterKey}
+            onChange={(e) => setFilterKey(e.target.value)}
+            className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-slate-700"
+          >
+            {FILTERS.map((f) => (
+              <option key={f.value} value={f.value}>{f.label}</option>
+            ))}
+          </select>
+        </div>
       </div>
 
       {rows === null ? (
@@ -92,7 +108,9 @@ export default function LowRatingsReview() {
           <Loader2 className="w-3 h-3 animate-spin" /> Loading ratings…
         </p>
       ) : !list.length ? (
-        <p className="text-xs text-slate-500">No one has rated a game {filter.label.toLowerCase()} yet.</p>
+        <p className="text-xs text-slate-500">
+          No one has rated a game {filter.label.toLowerCase()} {scope === "tonight" ? "tonight" : "on an earlier night"} yet.
+        </p>
       ) : (
         <>
           <p className="text-[11px] font-semibold text-slate-600">
