@@ -1,6 +1,7 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.53';
 import { sheetsEnabled } from "../../shared/sheetSwitch.ts";
 import { deadlinePassed } from "../../shared/noResult.ts";
+import { appNightFor } from "../../shared/appNight.ts";
 import { mergePlayerRatings, ratingAverage } from "../../shared/gameRatings.ts";
 
 Deno.serve(async (req) => {
@@ -100,6 +101,12 @@ Deno.serve(async (req) => {
   // A game entered after the session (for example the next morning) still
   // belongs to that session's night: the night the Scores tab is recording.
   let scoreDate = sydneyDate;
+  if (!useSheet) {
+    // With the sheet off the app's own open night decides: a game entered the
+    // morning after the session still belongs to that night's draw, not to today.
+    const night = await appNightFor(base44);
+    if (night?.date) scoreDate = String(night.date);
+  }
   const nightCounts: Record<string, number> = {};
   for (const row of scoreRows) {
     const m = String(row[10] || "").match(/^(\d{2})\/(\d{2})\/(\d{4})/);
@@ -109,7 +116,7 @@ Deno.serve(async (req) => {
   }
   const nightDate = Object.entries(nightCounts).sort((a, b) => b[1] - a[1])[0]?.[0];
   const fourDaysAgo = new Date(Date.now() - 4 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-  if (nightDate && nightDate !== sydneyDate && nightDate >= fourDaysAgo) {
+  if (useSheet && nightDate && nightDate !== sydneyDate && nightDate >= fourDaysAgo) {
     const onToday = await base44.asServiceRole.entities.MatchResult.filter(
       { date: sydneyDate },
       { limit: 1 }
