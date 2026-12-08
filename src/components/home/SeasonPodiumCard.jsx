@@ -27,20 +27,33 @@ export default function SeasonPodiumCard() {
   const [unlocked, setUnlocked] = useState(false);
 
   useEffect(() => {
-    const hour = Number(
-      new Intl.DateTimeFormat("en-GB", { timeZone: "Australia/Sydney", hour: "2-digit", hourCycle: "h23" }).format(new Date())
-    );
-    if (hour >= 22) {
-      setUnlocked(true);
-      return;
-    }
-    base44.functions
-      .invoke("getNightProgress", {})
-      .then((res) => {
-        const night = res.data || {};
-        setUnlocked(Boolean(night.active && night.totalGames > 0 && night.scoredGames >= night.totalGames));
-      })
-      .catch(() => setUnlocked(false));
+    const now = new Date();
+    const sydney = (opts) => new Intl.DateTimeFormat("en-CA", { timeZone: "Australia/Sydney", ...opts }).format(now);
+    const today = sydney({ year: "numeric", month: "2-digit", day: "2-digit" });
+    const hour = Number(sydney({ hour: "2-digit", hourCycle: "h23" }));
+
+    // The wrap belongs to the season that just finished: it appears once that
+    // night's games are all scored (or at 10 PM that night), and stands until a
+    // later night is drawn for the next season.
+    (async () => {
+      const page = await base44.entities.DrawNight.list({ sort: "-date", limit: 10 });
+      const latestDate = String((page?.items || []).find((d) => !d.archived)?.date || "");
+      if (!latestDate || latestDate < today) {
+        setUnlocked(true);
+        return;
+      }
+      if (latestDate > today) {
+        setUnlocked(false);
+        return;
+      }
+      if (hour >= 22) {
+        setUnlocked(true);
+        return;
+      }
+      const res = await base44.functions.invoke("getNightProgress", {});
+      const night = res.data || {};
+      setUnlocked(Boolean(night.active && night.totalGames > 0 && night.scoredGames >= night.totalGames));
+    })().catch(() => setUnlocked(false));
   }, []);
 
   useEffect(() => {
