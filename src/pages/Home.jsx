@@ -13,6 +13,7 @@ import MyBookingsCard from "../components/MyBookingsCard";
 import CheckInButton from "../components/checkin/CheckInButton";
 import HomeCheckInBoard from "../components/checkin/HomeCheckInBoard";
 import NightProgress from "../components/night/NightProgress";
+import SeasonPodiumCard from "@/components/home/SeasonPodiumCard";
 
 const tiles = [
 {
@@ -235,6 +236,11 @@ export default function Home() {
             <HomeCheckInBoard />
           </div>
         )}
+
+        {/* Season podium */}
+        <div className="mt-4">
+          <SeasonPodiumCard />
+        </div>
 
         {/* Tonight's ladder */}
         <div className="mt-4">
