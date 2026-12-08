@@ -3,9 +3,8 @@ import { Link } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
 import { Crown, Loader2, Trophy } from "lucide-react";
 
-// Season podium for the Home page: the three players with the most ladder points
-// across the whole season. Each group's ladder is added up per player, so someone
-// who moved between groups still carries every point they earned.
+// Season podium for the Home page: the top three of a group's season ladder, with a
+// tab per group so each group crowns its own 1st, 2nd and 3rd.
 const STEP = [
   { key: 2, block: "from-slate-300 to-slate-500", ring: "ring-slate-300", medal: "bg-slate-300 text-slate-800", height: "h-20", label: "2nd" },
   { key: 1, block: "from-yellow-300 to-amber-500", ring: "ring-yellow-300", medal: "bg-yellow-300 text-amber-900", height: "h-28", label: "1st" },
@@ -22,6 +21,7 @@ const initials = (name) =>
 
 export default function SeasonPodiumCard() {
   const [groups, setGroups] = useState(null);
+  const [picked, setPicked] = useState(1);
 
   useEffect(() => {
     base44.functions
@@ -30,27 +30,18 @@ export default function SeasonPodiumCard() {
       .catch(() => setGroups({}));
   }, []);
 
-  const podium = useMemo(() => {
-    const totals = {};
-    for (const [label, rows] of Object.entries(groups || {})) {
-      const groupNum = Number(String(label).match(/\d+/)?.[0]) || null;
-      for (const row of rows || []) {
-        const key = String(row.player || "").trim().toLowerCase();
-        if (!key) continue;
-        const t = totals[key] || (totals[key] = { player: row.player, gp: 0, wins: 0, losses: 0, pts: 0, diff: 0, group: groupNum });
-        t.gp += Number(row.gp) || 0;
-        t.wins += Number(row.wins) || 0;
-        t.losses += Number(row.losses) || 0;
-        t.pts += Number(row.ladderPts) || 0;
-        t.diff += Number(row.diff) || 0;
-        if (groupNum && (!t.group || groupNum < t.group)) t.group = groupNum;
-      }
-    }
-    return Object.values(totals)
-      .filter((t) => t.gp > 0)
-      .sort((a, b) => b.pts - a.pts || b.diff - a.diff)
-      .slice(0, 3);
-  }, [groups]);
+  // One ladder per group, already sorted by the server (points, then points diff).
+  const ladders = useMemo(
+    () =>
+      Object.entries(groups || {})
+        .map(([label, rows]) => ({ num: Number(String(label).match(/\d+/)?.[0]) || 0, rows: rows || [] }))
+        .filter((g) => g.num)
+        .sort((a, b) => a.num - b.num),
+    [groups]
+  );
+
+  const ladder = ladders.find((g) => g.num === picked) || ladders[0];
+  const top = (ladder?.rows || []).filter((r) => Number(r.gp) > 0).slice(0, 3);
 
   return (
     <div className="rounded-2xl border border-white/10 bg-gradient-to-br from-slate-800 to-slate-900 p-4 shadow-xl">
@@ -60,7 +51,7 @@ export default function SeasonPodiumCard() {
         </div>
         <div className="flex-1">
           <h2 className="text-sm font-bold text-white">Season podium</h2>
-          <p className="text-[10px] text-slate-400">Most ladder points across the season</p>
+          <p className="text-[10px] text-slate-400">Top three of each group's ladder</p>
         </div>
         <Crown className="h-4 w-4 text-yellow-400" />
       </div>
@@ -69,31 +60,51 @@ export default function SeasonPodiumCard() {
         <p className="mt-4 flex items-center gap-1.5 text-xs text-slate-400">
           <Loader2 className="h-3 w-3 animate-spin" /> Counting the season…
         </p>
-      ) : !podium.length ? (
+      ) : !ladders.length ? (
         <p className="mt-4 text-xs text-slate-400">No scored games yet this season.</p>
       ) : (
         <>
-          <div className="mt-4 flex items-end justify-center gap-2">
-            {STEP.map((step) => {
-              const player = podium[step.key - 1];
-              if (!player) return <div key={step.key} className="flex-1" />;
-              return (
-                <div key={step.key} className="flex flex-1 flex-col items-center">
-                  <div className={`flex h-12 w-12 items-center justify-center rounded-full bg-slate-700 text-sm font-bold text-white ring-2 ${step.ring}`}>
-                    {initials(player.player)}
-                  </div>
-                  <p className="mt-1.5 w-full truncate text-center text-xs font-bold text-white">{player.player}</p>
-                  <p className="text-[10px] text-slate-400">Group {player.group ?? "—"}</p>
-                  <div className={`mt-1.5 flex w-full flex-col items-center justify-center rounded-t-lg bg-gradient-to-b ${step.block} ${step.height}`}>
-                    <span className={`mt-1 rounded-full px-1.5 text-[10px] font-bold ${step.medal}`}>{step.label}</span>
-                    <span className="mt-1 text-sm font-extrabold text-slate-900">{player.pts}</span>
-                    <span className="text-[9px] font-semibold uppercase tracking-wide text-slate-900/70">pts</span>
-                  </div>
-                  <p className="text-[10px] text-slate-400">{player.wins}W · {player.losses}L</p>
-                </div>
-              );
-            })}
+          <div className="mt-3 flex gap-1.5 overflow-x-auto pb-1">
+            {ladders.map((g) => (
+              <button
+                key={g.num}
+                onClick={() => setPicked(g.num)}
+                className={`shrink-0 rounded-full px-3 py-1 text-[11px] font-bold transition-colors ${
+                  g.num === (ladder?.num ?? picked)
+                    ? "bg-yellow-400 text-slate-900"
+                    : "bg-white/10 text-slate-300 hover:bg-white/20"
+                }`}
+              >
+                Group {g.num}
+              </button>
+            ))}
           </div>
+
+          {!top.length ? (
+            <p className="mt-4 text-xs text-slate-400">No scored games in Group {ladder?.num} yet.</p>
+          ) : (
+            <div className="mt-4 flex items-end justify-center gap-2">
+              {STEP.map((step) => {
+                const player = top[step.key - 1];
+                if (!player) return <div key={step.key} className="flex-1" />;
+                return (
+                  <div key={step.key} className="flex flex-1 flex-col items-center">
+                    <div className={`flex h-12 w-12 items-center justify-center rounded-full bg-slate-700 text-sm font-bold text-white ring-2 ${step.ring}`}>
+                      {initials(player.player)}
+                    </div>
+                    <p className="mt-1.5 w-full truncate text-center text-xs font-bold text-white">{player.player}</p>
+                    <div className={`mt-1.5 flex w-full flex-col items-center justify-center rounded-t-lg bg-gradient-to-b ${step.block} ${step.height}`}>
+                      <span className={`mt-1 rounded-full px-1.5 text-[10px] font-bold ${step.medal}`}>{step.label}</span>
+                      <span className="mt-1 text-sm font-extrabold text-slate-900">{player.ladderPts}</span>
+                      <span className="text-[9px] font-semibold uppercase tracking-wide text-slate-900/70">pts</span>
+                    </div>
+                    <p className="text-[10px] text-slate-400">{player.wins}W · {player.losses}L</p>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
           <Link to="/leaderboard?tab=points" className="mt-3 block text-center text-[11px] font-semibold text-yellow-300 hover:underline">
             Full season ladder →
           </Link>
