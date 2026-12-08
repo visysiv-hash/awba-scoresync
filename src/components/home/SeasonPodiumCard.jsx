@@ -22,13 +22,34 @@ const initials = (name) =>
 export default function SeasonPodiumCard() {
   const [groups, setGroups] = useState(null);
   const [picked, setPicked] = useState(1);
+  // The wrap stays hidden until the night is done: it appears once every game on
+  // tonight's draw has a score, or at 10 PM — whichever comes first.
+  const [unlocked, setUnlocked] = useState(false);
 
   useEffect(() => {
+    const hour = Number(
+      new Intl.DateTimeFormat("en-GB", { timeZone: "Australia/Sydney", hour: "2-digit", hourCycle: "h23" }).format(new Date())
+    );
+    if (hour >= 22) {
+      setUnlocked(true);
+      return;
+    }
+    base44.functions
+      .invoke("getNightProgress", {})
+      .then((res) => {
+        const night = res.data || {};
+        setUnlocked(Boolean(night.active && night.totalGames > 0 && night.scoredGames >= night.totalGames));
+      })
+      .catch(() => setUnlocked(false));
+  }, []);
+
+  useEffect(() => {
+    if (!unlocked) return;
     base44.functions
       .invoke("getAppStandings", {})
       .then((res) => setGroups(res.data?.groups || {}))
       .catch(() => setGroups({}));
-  }, []);
+  }, [unlocked]);
 
   // One ladder per group, already sorted by the server (points, then points diff).
   const ladders = useMemo(
@@ -42,6 +63,8 @@ export default function SeasonPodiumCard() {
 
   const ladder = ladders.find((g) => g.num === picked) || ladders[0];
   const top = (ladder?.rows || []).filter((r) => Number(r.gp) > 0).slice(0, 3);
+
+  if (!unlocked) return null;
 
   return (
     <div className="rounded-2xl border border-white/10 bg-gradient-to-br from-slate-800 to-slate-900 p-4 shadow-xl">
