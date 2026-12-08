@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
-import { Loader2, RefreshCw, Search, Pencil } from "lucide-react";
+import { Loader2, RefreshCw, Search, Pencil, UserX } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import EditMemberDialog from "../components/admin/EditMemberDialog";
 
@@ -18,6 +18,7 @@ export default function AdminMembers() {
   const [members, setMembers] = useState([]);
   const [loading, setLoading] = useState(false);
   const [busyId, setBusyId] = useState(null);
+  const [busyAll, setBusyAll] = useState(false);
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState(null);
 
@@ -63,6 +64,13 @@ export default function AdminMembers() {
           }
         }
         toast.success(`${m.display_name} ${changes.is_admin ? "is now an admin" : "is no longer an admin"}.`);
+      } else if ("active" in changes) {
+        await base44.functions.invoke("setMembersActive", { member_id: m.id, active: changes.active });
+        toast.success(
+          changes.active
+            ? `${m.display_name} is an active member for the new season.`
+            : `${m.display_name} is now a non-member — they can still log in but cannot book.`
+        );
       } else {
         await base44.functions.invoke("markMemberPaid", { member_id: m.id, paid: changes.paid });
         toast.success(changes.paid ? "Marked as paid." : "Marked as unpaid.");
@@ -72,6 +80,20 @@ export default function AdminMembers() {
       toast.error("Failed to update member.");
     } finally {
       setBusyId(null);
+    }
+  };
+
+  const markAllInactive = async () => {
+    if (!window.confirm("Mark every member as a non-member? They can still log in, but booking stays off until you switch them back on.")) return;
+    setBusyAll(true);
+    try {
+      await base44.functions.invoke("setMembersActive", { all: true, active: false });
+      setMembers(prev => prev.map(m => ({ ...m, active: false })));
+      toast.success("All members marked as non-members.");
+    } catch (e) {
+      toast.error("Failed to update members.");
+    } finally {
+      setBusyAll(false);
     }
   };
 
@@ -96,6 +118,7 @@ export default function AdminMembers() {
           <div className="flex items-center gap-2">
             <Badge variant="outline" className="text-white border-white/30 bg-white/10 shrink-0">{filtered.length} of {members.length}</Badge>
             <Badge variant="outline" className="text-white border-white/30 bg-white/10 shrink-0">{members.filter(m => m.is_admin).length} admins</Badge>
+            <Badge variant="outline" className="text-white border-white/30 bg-white/10 shrink-0">{members.filter(m => m.active !== false).length} active</Badge>
           </div>
           <div className="relative flex-1 max-w-xs">
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
@@ -108,6 +131,16 @@ export default function AdminMembers() {
           </div>
           <Button variant="outline" size="sm" onClick={loadData} disabled={loading}>
             <RefreshCw className={`w-4 h-4 mr-1 ${loading ? "animate-spin" : ""}`} /> Refresh
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={markAllInactive}
+            disabled={busyAll || loading || members.length === 0}
+            className="text-red-700 border-red-300 hover:bg-red-50"
+          >
+            {busyAll ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <UserX className="w-4 h-4 mr-1" />}
+            Mark all as non-members
           </Button>
         </div>
 
@@ -130,6 +163,7 @@ export default function AdminMembers() {
                   <th className="px-3 py-2 text-left font-semibold text-slate-700 border-b whitespace-nowrap">BV Member</th>
                   <th className="px-3 py-2 text-left font-semibold text-slate-700 border-b whitespace-nowrap">Paid</th>
                   <th className="px-3 py-2 text-center font-semibold text-slate-700 border-b whitespace-nowrap">Admin</th>
+                  <th className="px-3 py-2 text-center font-semibold text-slate-700 border-b whitespace-nowrap">Active member</th>
                   <th className="px-3 py-2 text-center font-semibold text-slate-700 border-b whitespace-nowrap">Edit</th>
                 </tr>
               </thead>
@@ -163,6 +197,18 @@ export default function AdminMembers() {
                         />
                         <span className={`text-xs ${m.is_admin ? "text-slate-800 font-semibold" : "text-slate-400"}`}>
                           {m.is_admin ? "Admin" : "Member"}
+                        </span>
+                      </div>
+                    </td>
+                    <td className="px-3 py-2 border-b whitespace-nowrap">
+                      <div className="flex items-center justify-center gap-2">
+                        <Switch
+                          checked={m.active !== false}
+                          disabled={busyId === m.id || busyAll}
+                          onCheckedChange={(checked) => updateMember(m, { active: checked })}
+                        />
+                        <span className={`text-xs ${m.active !== false ? "text-green-700 font-semibold" : "text-slate-400"}`}>
+                          {m.active !== false ? "Active" : "Non-member"}
                         </span>
                       </div>
                     </td>

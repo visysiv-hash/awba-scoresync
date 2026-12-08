@@ -19,6 +19,7 @@ export default async function(req: Request): Promise<Response> {
         gender: m.gender || "",
         paid: m.paid === true,
         is_admin: m.is_admin === true,
+        active: m.active !== false,
       }))
       .sort((a, b) => a.display_name.localeCompare(b.display_name));
 

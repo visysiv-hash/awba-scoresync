@@ -27,6 +27,7 @@ async function loadMembers(base44) {
     dob: m.dob || "",
     bv_member: String(m.bv_member || "").trim(),
     is_admin: m.is_admin === true,
+    active: m.active !== false,
   }));
 
   const byId = new Map();
@@ -58,6 +59,7 @@ export default async function(req: Request): Promise<Response> {
             dob: member.dob,
             bv_member: member.bv_member,
             is_admin: member.is_admin,
+            active: member.active,
           }
         });
       }

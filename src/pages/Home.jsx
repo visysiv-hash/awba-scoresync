@@ -14,6 +14,7 @@ import CheckInButton from "../components/checkin/CheckInButton";
 import HomeCheckInBoard from "../components/checkin/HomeCheckInBoard";
 import NightProgress from "../components/night/NightProgress";
 import SeasonPodiumCard from "@/components/home/SeasonPodiumCard";
+import MembershipNotice from "@/components/home/MembershipNotice";
 
 const tiles = [
 {
@@ -203,6 +204,11 @@ export default function Home() {
           >
             <LogOut className="w-4 h-4" />
           </button>
+        </div>
+
+        {/* Season membership */}
+        <div className="mt-2">
+          <MembershipNotice />
         </div>
 
         {/* Sponsor Strip */}

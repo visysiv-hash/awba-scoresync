@@ -4,7 +4,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
-import { CalendarDays, MapPin, Users, Clock, Loader2, CheckSquare, Square, LayoutList, Zap, ChevronDown, ChevronUp } from "lucide-react";
+import { CalendarDays, MapPin, Users, Clock, Loader2, CheckSquare, Square, LayoutList, Zap, ChevronDown, ChevronUp, UserX } from "lucide-react";
 import MultiBookingModal from "../components/booking/MultiBookingModal";
 import LateCancellationDialog from "../components/booking/LateCancellationDialog";
 import PlayerSelector from "../components/booking/PlayerSelector";
@@ -17,6 +17,7 @@ import { getCurrentMember } from "../lib/currentMember";
 import { formatAusDate, formatAusDateWithDay } from "../lib/dateFormat";
 
 const isAdmin = getCurrentMember()?.is_admin === true;
+const REGISTRATION_URL = "https://www.revolutionise.com.au/awba/registration";
 
 const SESSION_COLORS = [
   { dot: "bg-teal-500", accent: "border-l-teal-500", text: "text-teal-700", chip: "bg-teal-100 text-teal-700 border-teal-300" },
@@ -30,6 +31,8 @@ const SESSION_COLORS = [
 ];
 
 export default function BookingSessions() {
+  const currentMember = getCurrentMember();
+  const isActiveMember = !currentMember || currentMember.active !== false;
   const [sessions, setSessions] = useState([]);
   const [bookings, setBookings] = useState([]);
   const [player, setPlayer] = useState(() => {
@@ -177,6 +180,29 @@ export default function BookingSessions() {
   if (loading) return (
     <div className="min-h-screen bg-gradient-to-br from-slate-900 to-slate-700 flex items-center justify-center">
       <Loader2 className="w-8 h-8 animate-spin text-white" />
+    </div>
+  );
+
+  // Non-members can still log in, but booking stays off until the committee
+  // switches their season membership back on.
+  if (!isActiveMember) return (
+    <div className="min-h-screen bg-gradient-to-br from-slate-900 to-slate-700 p-4">
+      <div className="max-w-lg mx-auto pt-2">
+        <PageBanner className="h-14 mb-3" />
+        <Card className="shadow-2xl">
+          <CardContent className="pt-6 space-y-3 text-center">
+            <UserX className="w-9 h-9 text-amber-500 mx-auto" />
+            <h1 className="text-lg font-bold">Not an active member</h1>
+            <p className="text-sm text-muted-foreground">
+              Your membership isn't active for the new season, so booking sessions is turned off.
+              Register for the new season and the committee will switch you back on.
+            </p>
+            <Button className="w-full" onClick={() => window.open(REGISTRATION_URL, "_blank")}>
+              Register for the new season
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
     </div>
   );
 

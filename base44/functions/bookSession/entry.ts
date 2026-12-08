@@ -20,6 +20,21 @@ Deno.serve(async (req) => {
     return Response.json({ success: false, error: suspensionMessage(playerName) });
   }
 
+  // Non-members can still log in, but cannot book until the committee switches
+  // their season membership back on.
+  const name = String(playerName).trim();
+  const byDisplay = await base44.asServiceRole.entities.Member.filter({ display_name: name }, { limit: 5 });
+  const byFull = (byDisplay.items || []).length
+    ? byDisplay
+    : await base44.asServiceRole.entities.Member.filter({ full_name: name }, { limit: 5 });
+  const memberRecord = (byFull.items || [])[0];
+  if (memberRecord && memberRecord.active === false) {
+    return Response.json({
+      success: false,
+      error: `${playerName} is not an active member this season, so booking is turned off. Register for the new season to book.`,
+    }, { status: 403 });
+  }
+
   // Check if this person already has an active booking for this session
   // Key on name (not email) so family members sharing one email are distinct people
   const existingBookings = await base44.asServiceRole.entities.Booking.filter({ session_id: sessionId, user_name: playerName });
