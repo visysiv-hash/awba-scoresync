@@ -7,6 +7,7 @@
 import { teamAvg } from "./teamRating";
 import { bannedTogether } from "./neverPair";
 import { juniorPreferenceCost } from "@/lib/juniorPreference";
+import { sameHalf, womenVsMixed } from "@/lib/pairingRules";
 
 const key = (a, b) => {
   const x = String(a || "").trim().toLowerCase();
@@ -37,6 +38,12 @@ const slotRef = (match, idx) => (idx < 2 ? [match.A, idx] : [match.B, idx - 2]);
 // out of reach instead of special-cased, so the search simply never lands on it.
 const FORBIDDEN_PAIR = 1e6;
 
+// Two partners from the same half of the same group: a full group of eight always
+// pairs one of the top four with one of the bottom four. A women's pair against a
+// mixed pair is a strong preference, only given up when the night cannot avoid it.
+const SAME_HALF = 5000;
+const WOMEN_VS_MIXED = 500;
+
 function matchCost(match, seen, blocked, strict) {
   let c = 0;
   const all = [...match.A, ...match.B];
@@ -52,6 +59,7 @@ function matchCost(match, seen, blocked, strict) {
     if (team.length !== 2) continue;
     if (seen.partners.has(key(team[0].name, team[1].name))) c += PARTNER_REPEAT;
     if (blocked && blocked.has(team[0].name) && blocked.has(team[1].name)) c += FORBIDDEN_PAIR;
+    if (sameHalf(team[0], team[1])) c += SAME_HALF;
   }
   for (const x of match.A) {
     for (const y of match.B) {
@@ -62,6 +70,7 @@ function matchCost(match, seen, blocked, strict) {
   const a = teamAvg(match.A);
   const b = teamAvg(match.B);
   if (a !== null && b !== null) c += (a - b) * (a - b) * 100;
+  c += womenVsMixed(match.A, match.B) * WOMEN_VS_MIXED;
   c += juniorPreferenceCost(match.A, match.B) * 100;
   return c;
 }

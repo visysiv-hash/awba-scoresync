@@ -3,8 +3,15 @@ import { bannedTogether } from "@/lib/neverPair";
 import { juniorMatchAllowed } from "@/lib/juniorSafety";
 import { juniorPreferenceCost } from "@/lib/juniorPreference";
 import { shortFormatCost, shortBalanceCost, isNominated } from "@/lib/americanDoubles";
+import { sameHalf, womenVsMixed } from "@/lib/pairingRules";
 
 const pairIds = (ids, n) => ids.flatMap((a, i) => ids.slice(i + 1).map((b) => Math.min(a, b) * n + Math.max(a, b)));
+
+// Two partners from the same half of a group of eight is priced well above any rating
+// gap, so every pair holds one of the top four and one of the bottom four. A women's
+// pair against a mixed pair is a strong preference, given up only when unavoidable.
+const SAME_HALF = 2000;
+const WOMEN_VS_MIXED = 100;
 
 // Enumerate actual legal matches, not penalties for illegal ones. The three
 // splits of a quartet share its encounter constraints but have different ratings.
@@ -55,12 +62,16 @@ export function uniqueCandidates(players, sizes, distance, shortFormatOk, volunt
       const formatCost = ids.length < 4 ? shortFormatCost(playerTeams, shortFormatOk) : 0;
       // American doubles is a handicap: the player alone has to be the stronger side.
       const balanceCost = ids.length < 4 ? shortBalanceCost(playerTeams) : 0;
+      // Top half with bottom half, and a women's pair kept away from a mixed pair.
+      const ruleCost = playerTeams.reduce(
+        (sum, team) => sum + (team.length === 2 && sameHalf(team[0], team[1]) ? SAME_HALF : 0), 0
+      ) + womenVsMixed(playerTeams[0], playerTeams[1]) * WOMEN_VS_MIXED;
       // The player standing alone: the draw keeps each of them to one such turn a night.
       const lone = ids.length === 3 ? (teams[0].length === 1 ? teams[0][0] : teams[1][0]) : -1;
       matches.push({ ids, teams, lone, span, meetings: pairIds(ids, n),
         partners: teams.flatMap((team) => pairIds(team, n)),
         opponents: teams[0].flatMap((x) => teams[1].map((y) => Math.min(x, y) * n + Math.max(x, y))),
-        cost: gap * gap * 10 + spread * spread * 0.01 + span * 0.0001 + juniorCost + formatCost + balanceCost });
+        cost: gap * gap * 10 + spread * spread * 0.01 + span * 0.0001 + juniorCost + formatCost + balanceCost + ruleCost });
     }
     matches.sort((a, b) => a.cost - b.cost);
     matches.forEach((match, index) => candidates.push({ ...match, primary: index === 0 }));

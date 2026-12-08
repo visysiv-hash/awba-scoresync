@@ -14,6 +14,7 @@ import { juniorPreferenceCost } from "@/lib/juniorPreference";
 import { americanSet, shortFormatCost, shortBalanceCost, lonePlayer, isNominated } from "@/lib/americanDoubles";
 import { applyLastGroupsFormat } from "@/lib/lastGroupsFormat";
 import { applySinglesNets } from "@/lib/singlesNets";
+import { markHalves, sameHalf, womenVsMixed } from "@/lib/pairingRules";
 
 const key = (a, b) => {
   const x = String(a || "").trim().toLowerCase();
@@ -75,6 +76,8 @@ function bestAssignment(playing, plan, seen, strict, shortFormatOk, loneSeen) {
       }
       if (t.A.length === 2 && seen.partners.has(key(t.A[0].name, t.A[1].name))) c += 220;
       if (t.B.length === 2 && seen.partners.has(key(t.B[0].name, t.B[1].name))) c += 220;
+      if (t.A.length === 2 && sameHalf(t.A[0], t.A[1])) c += SAME_HALF * 4;
+      if (t.B.length === 2 && sameHalf(t.B[0], t.B[1])) c += SAME_HALF * 4;
       for (const x of t.A) {
         for (const y of t.B) {
           if (seen.partners.has(key(x.name, y.name))) c += 60;
@@ -93,6 +96,7 @@ function bestAssignment(playing, plan, seen, strict, shortFormatOk, loneSeen) {
       const a = teamAvg(t.A);
       const b = teamAvg(t.B);
       if (a !== null && b !== null) c += Math.abs(a - b) * 4;
+      c += womenVsMixed(t.A, t.B) * WOMEN_VS_MIXED * 4;
       c += juniorPreferenceCost(t.A, t.B) * 4;
     }
     return c;
@@ -160,6 +164,13 @@ const meetCount = (seen, a, b) => (seen.meets ? seen.meets.get(key(a, b)) || 0 :
 // A pairing the night must never make, priced out of reach instead of special-cased.
 const NEVER_PAIR = 1e6;
 
+// Two partners from the same half of a group is priced above every rating gap, so a
+// full group of eight always pairs one of the top four with one of the bottom four.
+// A women's pair against a mixed pair is a strong preference, not a ban: a roster that
+// cannot avoid it still gets a balanced night.
+const SAME_HALF = 100;
+const WOMEN_VS_MIXED = 5;
+
 // "Two in the group and one lower" asks for a clean night: nobody partners or faces
 // the same player twice. A repeat is priced above any rating gap, so the search only
 // accepts one when no line-up can avoid it.
@@ -179,6 +190,7 @@ function roundCost(matches, seen, strict) {
     }
     for (const team of [m.A, m.B]) {
       if (team.length === 2 && seen.partners.has(key(team[0].name, team[1].name))) c += REPEATED_PARTNER;
+      if (team.length === 2 && sameHalf(team[0], team[1])) c += SAME_HALF;
     }
     for (const x of m.A) {
       for (const y of m.B) {
@@ -189,6 +201,7 @@ function roundCost(matches, seen, strict) {
     const a = teamAvg(m.A);
     const b = teamAvg(m.B);
     if (a !== null && b !== null) c += (a - b) * (a - b);
+    c += womenVsMixed(m.A, m.B) * WOMEN_VS_MIXED;
     c += juniorPreferenceCost(m.A, m.B);
   }
   return c;
@@ -461,7 +474,8 @@ function randomDraw(groups, list, shortFormatOk) {
 // The night's groups: either the admin's own list (swaps kept) or, when there is none,
 // the rating order.
 const groupsFor = (list, options) =>
-  options.groupLists?.length ? groupFromLists(list, options.groupLists) : buildGroups(list);
+  (options.groupLists?.length ? groupFromLists(list, options.groupLists) : buildGroups(list))
+    .map((g) => ({ ...g, players: markHalves(g.players, g.groupNum) }));
 
 function buildDraw(players, options = {}) {
   const list = players || [];
