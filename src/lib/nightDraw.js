@@ -475,7 +475,7 @@ function randomDraw(groups, list, shortFormatOk) {
 // the rating order.
 const groupsFor = (list, options) =>
   (options.groupLists?.length ? groupFromLists(list, options.groupLists) : buildGroups(list))
-    .map((g) => ({ ...g, players: markHalves(g.players, g.groupNum) }));
+    .map((g) => ({ ...g, players: markHalves(g.players) }));
 
 function buildDraw(players, options = {}) {
   const list = players || [];

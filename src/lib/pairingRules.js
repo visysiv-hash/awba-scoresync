@@ -22,16 +22,16 @@ export const mixedPair = (team) =>
 export const womenVsMixed = (teamA, teamB) =>
   (womenPair(teamA) && mixedPair(teamB)) || (womenPair(teamB) && mixedPair(teamA)) ? 1 : 0;
 
-// Two partners from the same half of the same group. `half` is only set for a full
-// group of eight ("<group>:top" or "<group>:bottom"), so a shorter group is untouched
-// and two players from different groups are never treated as the same half.
+// Two partners from the same half. `half` is only set for a full group of eight, so a
+// shorter group is untouched: every pair then holds one of the strongest four and one
+// of the weakest four, whichever groups the two players came from.
 export const sameHalf = (a, b) => Boolean(a && b && a.half && a.half === b.half);
 
 // Stamp each player with the half of their group they sit in, strongest four first.
-export const markHalves = (players, groupKey) => {
+export const markHalves = (players) => {
   const list = players || [];
   return list.map((p, i) => ({
     ...p,
-    half: list.length === 8 ? `${groupKey}:${i < 4 ? "top" : "bottom"}` : null,
+    half: list.length === 8 ? (i < 4 ? "top" : "bottom") : null,
   }));
 };

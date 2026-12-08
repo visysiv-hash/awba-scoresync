@@ -223,10 +223,10 @@ export function buildUniqueDraw(groups, options = {}) {
   // The night is searched twice: first with the American doubles games kept to the
   // players who volunteered to stand alone, then, only if that night cannot be made,
   // with everyone eligible again so the admin is never left without a draw.
-  const run = (volunteersOnly) => {
+  const run = (volunteersOnly, strictRules) => {
     const candidatesAt = (distance) => {
-      const key = `${volunteersOnly}:${distance}`;
-      if (!cache.has(key)) cache.set(key, uniqueCandidates(players, sizes, distance, shortFormatOk, volunteersOnly));
+      const key = `${volunteersOnly}:${strictRules}:${distance}`;
+      if (!cache.has(key)) cache.set(key, uniqueCandidates(players, sizes, distance, shortFormatOk, volunteersOnly, strictRules));
       return cache.get(key);
     };
     // Only encounter preferences can relax. Junior safety is never relaxed.
@@ -249,7 +249,10 @@ export function buildUniqueDraw(groups, options = {}) {
     }
     return null;
   };
-  const searched = run(true) || run(false);
+  // The two pairing rules are tried first: only line-ups that put one of a group's
+  // strongest four with one of its weakest four, and keep a women's pair away from a
+  // mixed pair. A roster that cannot be drawn that way still gets a night's play.
+  const searched = run(true, true) || run(false, true) || run(true, false) || run(false, false);
   if (searched) {
     rounds = searched.rounds;
     policy = searched.policy;

@@ -19,7 +19,7 @@ const WOMEN_VS_MIXED = 100;
 // A game of three or two players is one of those formats, so it carries the cost of
 // anyone in it who was not nominated — priced well above any rating gap, so the draw
 // picks nominated players for those games whenever the night can still be balanced.
-export function uniqueCandidates(players, sizes, distance, shortFormatOk, volunteersOnly = false) {
+export function uniqueCandidates(players, sizes, distance, shortFormatOk, volunteersOnly = false, strictRules = false) {
   const n = players.length;
   const candidates = [];
   const splits = (ids) => {
@@ -66,6 +66,9 @@ export function uniqueCandidates(players, sizes, distance, shortFormatOk, volunt
       const ruleCost = playerTeams.reduce(
         (sum, team) => sum + (team.length === 2 && sameHalf(team[0], team[1]) ? SAME_HALF : 0), 0
       ) + womenVsMixed(playerTeams[0], playerTeams[1]) * WOMEN_VS_MIXED;
+      // A strict pass offers only line-ups that follow both rules, so the night keeps
+      // them wherever a draw exists without breaking them.
+      if (strictRules && ruleCost > 0) continue;
       // The player standing alone: the draw keeps each of them to one such turn a night.
       const lone = ids.length === 3 ? (teams[0].length === 1 ? teams[0][0] : teams[1][0]) : -1;
       matches.push({ ids, teams, lone, span, meetings: pairIds(ids, n),
